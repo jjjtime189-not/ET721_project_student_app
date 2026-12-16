@@ -85,13 +85,13 @@ db_config_img = {
     'password':'password123',
     'database':'image_app'
 }
-def get_db_connection():
+def get_image_db_connection():
     return mysql.connector.connect(**db_config_img)
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.',1)[1].lower() in allowed_extensions
 @app.route('/imageuploader')
 def imageuploader():
-    conn = get_db_connection()
+    conn = get_image_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("select * from images order by uploaded_at desc")
     images = cursor.fetchall()
@@ -109,7 +109,7 @@ def upload_image():
         filename = secure_filename(file.filename)
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         file.save(filepath)
-        conn = get_db_connection()
+        conn = get_image_db_connection()
         cursor = conn.cursor()
         cursor.execute('INSERT INTO images(filename) VALUES (%s)', (filename,))
         conn.commit()
@@ -119,7 +119,7 @@ def upload_image():
     return jsonify({'error':'Invalid file type!'}), 400
 @app.route('/delete/<int:id>', methods=['DELETE'])
 def delete_images(id):
-    conn = get_db_connection()
+    conn = get_image_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
         cursor.execute('SELECT filename FROM images WHERE id = %s', (id,))
@@ -144,12 +144,12 @@ db_config3 = {
     "password": "password123",
     "database": "todo_db",
 }
-def get_db_connection():
+def get_todo_db_connection():
     return mysql.connector.connect(**db_config3)
 @app.route("/todo_list")
 def todo_list():
     try:
-        with get_db_connection() as db:
+        with get_todo_db_connection() as db:
             with db.cursor(dictionary=True) as cursor:
                 cursor.execute("SELECT id, task FROM task")
                 tasks = cursor.fetchall()
@@ -159,7 +159,7 @@ def todo_list():
 @app.route("/get_tasks", methods=["GET"])
 def get_tasks():
     try:
-        with get_db_connection() as db:
+        with get_todo_db_connection() as db:
             with db.cursor(dictionary=True) as cursor:
                 cursor.execute("SELECT id, task FROM task")
                 tasks = cursor.fetchall()
@@ -172,7 +172,7 @@ def add_task():
     task = data.get("task", "").strip()
     if task:
         try:
-            with get_db_connection() as db:
+            with get_todo_db_connection() as db:
                 with db.cursor() as cursor:
                     cursor.execute(
                         "INSERT INTO task (task) VALUES (%s)",
@@ -191,7 +191,7 @@ def delete_task():
     if not task_id:
         return jsonify({"status": "error"}), 400
     try:
-        with get_db_connection() as db:
+        with get_todo_db_connection() as db:
             with db.cursor() as cursor:
                 cursor.execute(
                     "DELETE FROM task WHERE id = %s",
