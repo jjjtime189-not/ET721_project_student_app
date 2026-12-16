@@ -1,7 +1,9 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
 import mysql.connector
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
+import os
+from werkzeug.utils import secure_filename
 app = Flask(__name__)
 app.secret_key = "dev_secret_key"
 db_config ={
@@ -10,6 +12,7 @@ db_config ={
     'password' : 'password123',
     'database' : 'flask_auth'
 }
+#login
 def get_db_connetion():
     return mysql.connector.connect(**db_config)
 @app.route('/')
@@ -31,7 +34,7 @@ def login():
             flash("invalid email or password")
             conn.close()
     return render_template("login.html")
-@app. route('/dashboard')
+@app.route('/dashboard')
 def dashboard():
     if 'username' in session:
         return render_template('dashboard.html', username = session['username'])
@@ -40,6 +43,14 @@ def dashboard():
 def logout():
     session.clear()
     return redirect(url_for('login'))
+@app.route('/imgup')
+def imgup():
+    session.clear()
+    return redirect(url_for('imageuploader'))
+@app.route('/tdlist')
+def tdlist():
+    session.clear()
+    return redirect(url_for('todo_list'))
 @app.route('/signup', methods=['GET','POST'])
 def signup():
     if request.method == 'POST':
@@ -61,5 +72,135 @@ def signup():
             cursor.close()
             conn.close()
     return render_template('signup.html')
-if __name__ == "__main__":
+
+#IMAGE UPLOADER
+
+app.config['UPLOAD_FOLDER'] = os.path.join(app.root_path, 'static', 'uploads')
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
+os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+allowed_extensions = {'png','jpg','jpeg','gif'}
+db_config_img = {
+    'host':'localhost',
+    'user':'flaskuser',
+    'password':'password123',
+    'database':'image_app'
+}
+def get_db_connection():
+    return mysql.connector.connect(**db_config_img)
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.',1)[1].lower() in allowed_extensions
+@app.route('/imageuploader')
+def imageuploader():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("select * from images order by uploaded_at desc")
+    images = cursor.fetchall()
+    cursor.close()
+    conn.close()
+    return render_template('imageuploader.html', images=images)
+@app.route('/upload',methods=['POST'])
+def upload_image():
+    if 'image' not in request.files:
+        return jsonify({'error':'No file found'}), 400
+    file =request.files['image']
+    if file.filename=="":
+        return jsonify({'error':'No selected file'}), 400
+    if file and allowed_file(file.filename):
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+        file.save(filepath)
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute('INSERT INTO images(filename) VALUES (%s)', (filename,))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return jsonify({'message':'Image uploaded successfully'})
+    return jsonify({'error':'Invalid file type!'}), 400
+@app.route('/delete/<int:id>', methods=['DELETE'])
+def delete_images(id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute('SELECT filename FROM images WHERE id = %s', (id,))
+        image = cursor.fetchone()
+        if image is None:
+            return jsonify({'error': 'Image not found'}), 404
+        cursor.execute('DELETE FROM images WHERE id = %s', (id,))
+        conn.commit()
+    finally:
+        cursor.close()
+        conn.close()
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], image['filename'])
+    if os.path.exists(filepath):
+        os.remove(filepath)
+    return jsonify({'message': 'Image deleted successfully'})
+
+#TO DO LIST
+
+db_config3 = {
+    "host": "127.0.0.1",
+    "user": "flaskuser",
+    "password": "password123",
+    "database": "todo_db",
+}
+def get_db_connection():
+    return mysql.connector.connect(**db_config3)
+@app.route("/todo_list")
+def todo_list():
+    try:
+        with get_db_connection() as db:
+            with db.cursor(dictionary=True) as cursor:
+                cursor.execute("SELECT id, task FROM task")
+                tasks = cursor.fetchall()
+    except mysql.connector.Error:
+        tasks = []
+    return render_template("todo_list.html", tasks=tasks)
+@app.route("/get_tasks", methods=["GET"])
+def get_tasks():
+    try:
+        with get_db_connection() as db:
+            with db.cursor(dictionary=True) as cursor:
+                cursor.execute("SELECT id, task FROM task")
+                tasks = cursor.fetchall()
+        return jsonify(tasks)
+    except mysql.connector.Error as e:
+        return jsonify({"error": str(e)}), 500
+@app.route("/add_task", methods=["POST"])
+def add_task():
+    data = request.get_json(silent=True) or {}
+    task = data.get("task", "").strip()
+    if task:
+        try:
+            with get_db_connection() as db:
+                with db.cursor() as cursor:
+                    cursor.execute(
+                        "INSERT INTO task (task) VALUES (%s)",
+                        (task,),
+                    )
+                    db.commit()
+                    task_id = cursor.lastrowid
+            return jsonify({"status": "success", "id": task_id, "task": task})
+        except mysql.connector.Error as e:
+            return jsonify({"error": str(e)}), 500
+    return jsonify({"status": "error"}), 400
+@app.route("/delete_task", methods=["POST"])
+def delete_task():
+    data = request.get_json(silent=True) or {}
+    task_id = data.get("id")
+    if not task_id:
+        return jsonify({"status": "error"}), 400
+    try:
+        with get_db_connection() as db:
+            with db.cursor() as cursor:
+                cursor.execute(
+                    "DELETE FROM task WHERE id = %s",
+                    (task_id,),
+                )
+                db.commit()
+        return jsonify({"status": "deleted"})
+    except mysql.connector.Error as e:
+        return jsonify({"error": str(e)}), 500
+
+if __name__ =='__main__':
     app.run(debug=True)

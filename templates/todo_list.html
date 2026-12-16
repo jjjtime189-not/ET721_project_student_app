@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Flask To-Do list</title>
+    <link rel="stylesheet" href="{{url_for('static', filename = 'todo_style.css')}}">
+</head>
+<body>
+    <main class="maincontainer">
+        <h1> To-Do list by Joseph Ali-Shaw</h1>
+        <input type="text" id="taskInput" placeholder="Enter a task...">
+        <button class="btnaddtask" type="button" onclick="addTask()">Add Task</button>
+        <ul id="taskList">
+            {% for task in tasks %}
+            <li class="task_item" data-task-id="{{ task.id }}">
+                {{ task.task }}
+                <button class="btndeletetask" type="button" onclick="deleteTask({{ task.id }})">&#10060;</button>
+            </li>
+            {% endfor %}
+        </ul>
+    </main>
+    <script src="{{url_for('static', filename='todo_script.js')}}">
+    </script>
+</body>
+</html>
