@@ -1,5 +1,6 @@
 from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
 import mysql.connector
+from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 import os
@@ -51,6 +52,10 @@ def imgup():
 def tdlist():
     session.clear()
     return redirect(url_for('todo_list'))
+@app.route('/blg')
+def blg():
+    session.clear()
+    return redirect(url_for('baseBlog'))
 @app.route('/signup', methods=['GET','POST'])
 def signup():
     if request.method == 'POST':
@@ -201,6 +206,45 @@ def delete_task():
         return jsonify({"status": "deleted"})
     except mysql.connector.Error as e:
         return jsonify({"error": str(e)}), 500
+
+# BLOG
+
+db_config_blog = {
+    "host": "127.0.0.1",
+    "user": "flaskuser",
+    "password": "password123",
+    "database": "blog",
+}
+def get_blog_db_connection():
+    return mysql.connector.connect(**db_config_blog)
+@app.route('/baseBlog')
+def indexBlog():
+    return render_template('baseBlog.html')
+if __name__ == '__main__':
+    app.run(debug=True)
+@app.route('/blogs', methods=['GET','POST'])
+def blogs():
+    conn = get_image_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT blog.id, users.username, blog.title, blog.content, blog.created_at FROM blog JOIN users ON blog.user_id = users.userid")
+    # get all the data and store them in 'data'
+    data = cursor.fetchall()
+    return render_template('blogs.html', blogs = data)
+@app.route('/add_blog', methods =['get', 'post'])
+def add_blog():
+    conn = get_image_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    db = get_todo_db_connection()
+    username = request.form['username']
+    email = request.form['email']
+    title = request.form['title']
+    content = request.form['content']
+    cursor.execute("INSERT INTO users(username, email) VALUES(%s, %s)",(username,email))
+    db.commit()
+    user_id = cursor.lastrowid
+    cursor.execute("INSERT INTO blog(user_id, title, content) VALUES(%s, %s, %s)", (user_id,title,content))
+    db.commit()
+    return redirect('/blogs')
 
 if __name__ =='__main__':
     app.run(debug=True)
