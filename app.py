@@ -54,7 +54,6 @@ def tdlist():
     return redirect(url_for('todo_list'))
 @app.route('/blg')
 def blg():
-    session.clear()
     return redirect(url_for('baseBlog'))
 @app.route('/signup', methods=['GET','POST'])
 def signup():
@@ -156,7 +155,7 @@ def todo_list():
     try:
         with get_todo_db_connection() as db:
             with db.cursor(dictionary=True) as cursor:
-                cursor.execute("SELECT id, task FROM task")
+                cursor.execute("SELECT id, task FROM tasks")
                 tasks = cursor.fetchall()
     except mysql.connector.Error:
         tasks = []
@@ -166,7 +165,7 @@ def get_tasks():
     try:
         with get_todo_db_connection() as db:
             with db.cursor(dictionary=True) as cursor:
-                cursor.execute("SELECT id, task FROM task")
+                cursor.execute("SELECT id, task FROM tasks")
                 tasks = cursor.fetchall()
         return jsonify(tasks)
     except mysql.connector.Error as e:
@@ -180,7 +179,7 @@ def add_task():
             with get_todo_db_connection() as db:
                 with db.cursor() as cursor:
                     cursor.execute(
-                        "INSERT INTO task (task) VALUES (%s)",
+                        "INSERT INTO tasks (task) VALUES (%s)",
                         (task,),
                     )
                     db.commit()
@@ -199,7 +198,7 @@ def delete_task():
         with get_todo_db_connection() as db:
             with db.cursor() as cursor:
                 cursor.execute(
-                    "DELETE FROM task WHERE id = %s",
+                    "DELETE FROM tasks WHERE id = %s",
                     (task_id,),
                 )
                 db.commit()
@@ -213,38 +212,48 @@ db_config_blog = {
     "host": "127.0.0.1",
     "user": "flaskuser",
     "password": "password123",
-    "database": "blog",
+    "database": "flask_auth",
 }
 def get_blog_db_connection():
     return mysql.connector.connect(**db_config_blog)
 @app.route('/baseBlog')
-def indexBlog():
-    return render_template('baseBlog.html')
-if __name__ == '__main__':
-    app.run(debug=True)
+def baseBlog():
+    return render_template('indexBlog.html')
 @app.route('/blogs', methods=['GET','POST'])
 def blogs():
-    conn = get_image_db_connection()
+    conn = get_blog_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("SELECT blog.id, users.username, blog.title, blog.content, blog.created_at FROM blog JOIN users ON blog.user_id = users.userid")
-    # get all the data and store them in 'data'
     data = cursor.fetchall()
-    return render_template('blogs.html', blogs = data)
-@app.route('/add_blog', methods =['get', 'post'])
+    cursor.close()
+    conn.close()
+    return render_template('blogs.html', blogs=data)
+@app.route('/add_blog', methods=['GET', 'POST'])
 def add_blog():
-    conn = get_image_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    db = get_todo_db_connection()
-    username = request.form['username']
-    email = request.form['email']
+    username = session.get('username')
+    if not username:
+        return redirect(url_for('login'))
+
+    if request.method == 'GET':
+        return redirect(url_for('baseBlog'))
+
     title = request.form['title']
     content = request.form['content']
-    cursor.execute("INSERT INTO users(username, email) VALUES(%s, %s)",(username,email))
-    db.commit()
-    user_id = cursor.lastrowid
-    cursor.execute("INSERT INTO blog(user_id, title, content) VALUES(%s, %s, %s)", (user_id,title,content))
-    db.commit()
-    return redirect('/blogs')
+    conn = get_blog_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT userid FROM users WHERE username = %s", (username,))
+        user = cursor.fetchone()
+        if not user:
+            session.clear()
+            return redirect(url_for('login'))
+        user_id = user[0]
+        cursor.execute("INSERT INTO blog(user_id, title, content) VALUES(%s, %s, %s)", (user_id, title, content))
+        conn.commit()
+    finally:
+        cursor.close()
+        conn.close()
+    return redirect(url_for('blogs'))
 
 if __name__ =='__main__':
     app.run(debug=True)
