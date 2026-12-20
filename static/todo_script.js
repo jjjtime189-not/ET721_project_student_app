@@ -18,13 +18,31 @@ function loadTasks() {
             tasks.forEach(task => {
                 const li = document.createElement("li");
                 li.classList.add("task_item");
+                if (task.completed) li.classList.add("completed");
                 li.dataset.taskId = task.id;
-                const text = document.createElement("span");
+                const checkbox = document.createElement("input");
+                checkbox.type = "checkbox";
+                checkbox.checked = Boolean(task.completed);
+                checkbox.onchange = () => toggleTask(task.id);
+                li.appendChild(checkbox);
+                const text = document.createElement("input");
                 text.className = "task_text";
-                text.textContent = task.task;
+                text.value = task.task;
+                text.onchange = () => updateTask(task.id, text.value);
                 li.appendChild(text);
+                const category = document.createElement("select");
+                category.className = "task_category";
+                ["academic", "personal", "deadline"].forEach(value => {
+                    const option = document.createElement("option");
+                    option.value = value;
+                    option.textContent = value.charAt(0).toUpperCase() + value.slice(1);
+                    option.selected = task.category === value;
+                    category.appendChild(option);
+                });
+                category.onchange = () => updateTaskCategory(task.id, category.value);
+                li.appendChild(category);
                 const btn = document.createElement("button");
-                btn.innerHTML = "&#10060;";
+                btn.textContent = "Delete";
                 btn.classList.add("btndeletetask");
                 btn.type = "button";
                 btn.setAttribute("aria-label", "Delete task");
@@ -56,12 +74,13 @@ function deleteTask(taskId) {
 
 function addTask() {
     const input = document.querySelector("#taskInput");
+    const categorySelect = document.querySelector("#taskCategory");
     const task = input.value.trim();
     if (task === "") return;
     fetch("/add_task", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ task: task })
+        body: JSON.stringify({ task: task, category: categorySelect.value })
     })
     .then(response => {
         if (!response.ok) {
@@ -99,3 +118,47 @@ document.querySelector("#taskInput").addEventListener("keydown", event => {
         addTask();
     }
 });
+
+function toggleTask(taskId) {
+    fetch("/toggle_task", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({id: taskId})
+    })
+    .then(response => {
+        if (!response.ok) throw new Error("Could not update task");
+        return response.json();
+    })
+    .then(loadTasks)
+    .catch(error => console.error(error));
+}
+
+function updateTask(taskId, task) {
+    if (!task.trim()) {
+        loadTasks();
+        return;
+    }
+    const li = document.querySelector(`[data-task-id="${taskId}"]`);
+    const category = li ? li.querySelector(".task_category").value : "academic";
+    saveTask(taskId, task, category);
+}
+
+function updateTaskCategory(taskId, category) {
+    const li = document.querySelector(`[data-task-id="${taskId}"]`);
+    const task = li ? li.querySelector(".task_text").value : "";
+    if (task.trim()) saveTask(taskId, task, category);
+}
+
+function saveTask(taskId, task, category) {
+    fetch("/update_task", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({id: taskId, task: task, category: category})
+    })
+    .then(response => {
+        if (!response.ok) throw new Error("Could not update task");
+        return response.json();
+    })
+    .then(loadTasks)
+    .catch(error => console.error(error));
+}

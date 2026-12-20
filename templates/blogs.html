@@ -1,6 +1,6 @@
 {% extends 'baseBlog.html'%}
 {%block title%}All blogs {%endblock%}
-{%block msg%} student's full name all blogs {%endblock%}
+{%block msg%} Joseph ALi-Shaw all blogs {%endblock%}
 {%block content%}
 {%for blog in blogs%}
 <div class="blogseparator">
@@ -8,8 +8,66 @@
     <p><strong>By: {{ blog.username }}</strong></p>
     <p>{{ blog.content }}</p>
     <p><em>Posted on {{ blog.created_at }}</em></p>
+    <button type="button" class="like-button{% if blog.liked %} liked{% endif %}" data-blog-id="{{ blog.id }}">
+        <span class="like-label">{{ "Liked" if blog.liked else "Like" }}</span> (<span class="like-count">{{ blog.like_count }}</span>)
+    </button>
+    <section class="comments" data-blog-id="{{ blog.id }}">
+        <h4>Comments</h4>
+        <div class="comment-list"></div>
+        <form class="comment-form">
+            <input type="text" name="content" placeholder="Write a comment..." required>
+            <button type="submit">Comment</button>
+        </form>
+    </section>
 </div>
 {%endfor%}
 <a href="{{ url_for('baseBlog') }}">Create a blog</a>
-<a href="{{ url_for('dashboard') }}">Dashboard</a>
+<a href="{{ url_for('dashboard') }}">Back to dashboard</a>
+<script>
+async function loadComments(blogId) {
+    const response = await fetch(`/blog/${blogId}/comments`);
+    if (!response.ok) return;
+    const comments = await response.json();
+    const section = document.querySelector(`.comments[data-blog-id="${blogId}"]`);
+    const list = section.querySelector(".comment-list");
+    list.replaceChildren();
+    comments.forEach(comment => {
+        const paragraph = document.createElement("p");
+        const author = document.createElement("strong");
+        author.textContent = `${comment.username}: `;
+        paragraph.append(author, document.createTextNode(comment.content));
+        list.appendChild(paragraph);
+    });
+}
+
+document.querySelectorAll(".like-button").forEach(button => {
+    const blogId = button.dataset.blogId;
+    button.addEventListener("click", async () => {
+        const response = await fetch(`/blog/${blogId}/like`, {method: "POST"});
+        if (!response.ok) return;
+        const result = await response.json();
+        button.querySelector(".like-count").textContent = result.like_count;
+        button.classList.toggle("liked", result.liked);
+        button.querySelector(".like-label").textContent = result.liked ? "Liked" : "Like";
+    });
+});
+
+document.querySelectorAll(".comments").forEach(section => {
+    const blogId = section.dataset.blogId;
+    loadComments(blogId);
+    section.querySelector(".comment-form").addEventListener("submit", async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const formData = new FormData(form);
+        const response = await fetch(`/blog/${blogId}/comment`, {
+            method: "POST",
+            body: formData
+        });
+        if (response.ok) {
+            form.reset();
+            loadComments(blogId);
+        }
+    });
+});
+</script>
 {%endblock%}

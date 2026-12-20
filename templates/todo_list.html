@@ -10,17 +10,29 @@
     <main class="maincontainer">
         <h1> To-Do list by Joseph Ali-Shaw</h1>
         <input type="text" id="taskInput" placeholder="Enter a task...">
+        <select id="taskCategory">
+            <option value="academic">Academic</option>
+            <option value="personal">Personal</option>
+            <option value="deadline">Deadline</option>
+        </select>
         <button class="btnaddtask" type="button" onclick="addTask()">Add Task</button>
         <ul id="taskList">
             {% for task in tasks %}
-            <li class="task_item" data-task-id="{{ task.id }}">
-                {{ task.task }}
-                <button class="btndeletetask" type="button" onclick="deleteTask({{ task.id }})">&#10060;</button>
+            <li class="task_item{% if task.completed %} completed{% endif %}" data-task-id="{{ task.id }}">
+                <input type="checkbox" {% if task.completed %}checked{% endif %} onchange="toggleTask({{ task.id }})">
+                <input class="task_text" value="{{ task.task }}" onchange="updateTask({{ task.id }}, this.value)">
+                <select class="task_category" onchange="updateTaskCategory({{ task.id }}, this.value)">
+                    <option value="academic" {% if task.category == 'academic' %}selected{% endif %}>Academic</option>
+                    <option value="personal" {% if task.category == 'personal' %}selected{% endif %}>Personal</option>
+                    <option value="deadline" {% if task.category == 'deadline' %}selected{% endif %}>Deadline</option>
+                </select>
+                <button class="btndeletetask" type="button" onclick="deleteTask({{ task.id }})">Delete</button>
             </li>
             {% endfor %}
         </ul>
     </main>
     <script src="{{url_for('static', filename='todo_script.js')}}">
     </script>
+    <a href="{{ url_for('dashboard') }}">Dashboard</a>
 </body>
 </html>

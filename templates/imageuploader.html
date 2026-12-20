@@ -17,11 +17,13 @@
     <div class="gallery" id="gallery">
         {% for image in images%}
             <div class="card" id="image-{{image.id}}">
-                <img src="{{url_for('static', filename='uploads/'+image.filename)}}">
+                <img src="{{url_for('static', filename='uploads/'+image.filename)}}" alt="{{image.filename}}">
+                <a href="{{url_for('download_image', id=image.id)}}" download>Download</a>
                 <button type="button" class="btndelete" onclick="deleteimage({{ image.id }})">Delete</button>
             </div>
         {% endfor %}
     </div>
     <script src="{{url_for('static',filename='imguploader_script.js')}}"></script>
+    <a href="{{ url_for('dashboard') }}">Dashboard</a>
 </body>
 </html>
